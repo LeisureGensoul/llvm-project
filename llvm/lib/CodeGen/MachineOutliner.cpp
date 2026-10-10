@@ -131,7 +131,7 @@ namespace {
 
 /// Maps \p MachineInstrs to unsigned integers and stores the mappings.
 struct InstructionMapper {
-  /// The next available integer to assign to a \p MachineInstr that
+  /// The integer to assign to a \p MachineInstr that
   /// cannot be outlined.
   ///
   /// Set to -3 for compatability with \p DenseMapInfo<unsigned>.
@@ -203,8 +203,7 @@ struct InstructionMapper {
 
   /// Maps \p *It to an illegal integer.
   ///
-  /// Updates \p InstrListForMBB, \p UnsignedVecForMBB, and \p
-  /// IllegalInstrNumber.
+  /// Updates \p InstrListForMBB and \p UnsignedVecForMBB.
   ///
   /// \returns The integer that \p *It was mapped to.
   unsigned mapToIllegalUnsigned(
@@ -221,7 +220,6 @@ struct InstructionMapper {
 
     InstrListForMBB.push_back(It);
     UnsignedVecForMBB.push_back(IllegalInstrNumber);
-    IllegalInstrNumber--;
     // Statistics.
     ++NumIllegalInUnsignedVec;
 
@@ -236,7 +234,7 @@ struct InstructionMapper {
   ///
   /// Two instructions are assigned the same integer if they are identical.
   /// If an instruction is deemed unsafe to outline, then it will be assigned an
-  /// unique integer. The resulting mapping is placed into a suffix tree and
+  /// illegal integer. The resulting mapping is placed into a suffix tree and
   /// queried for candidates.
   ///
   /// \param MBB The \p MachineBasicBlock to be translated into integers.
@@ -365,10 +363,9 @@ struct InstructionMapper {
     // Are there enough legal instructions in the block for outlining to be
     // possible?
     if (HaveLegalRange) {
-      // After we're done every insertion, uniquely terminate this part of the
+      // After we're done every insertion, terminate this part of the
       // "string". This makes sure we won't match across basic block or function
-      // boundaries since the "end" is encoded uniquely and thus appears in no
-      // repeated substring.
+      // boundaries.
       mapToIllegalUnsigned(It, CanOutlineWithPrevInstr, UnsignedVecForMBB,
                            InstrListForMBB);
       ++NumSentinels;
@@ -797,9 +794,8 @@ void MachineOutliner::findCandidates(
     InstructionMapper &Mapper,
     std::vector<std::unique_ptr<OutlinedFunction>> &FunctionList) {
   FunctionList.clear();
-  // IllegalInstrNumber is decremented after assigning each unique separator.
   SuffixTree ST(Mapper.UnsignedVec, Opts->outliner_leaf_descendants,
-                /*BoundaryStart=*/Mapper.IllegalInstrNumber + 1);
+                /*BoundaryStart=*/Mapper.IllegalInstrNumber);
 
   // First, find all of the repeated substrings in the tree of minimum length
   // 2.

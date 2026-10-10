@@ -355,4 +355,18 @@ TEST(SuffixTreeTest, AllSymbolsAreUniqueTerminators) {
   }
 }
 
+TEST(SuffixTreeTest, TestRepeatedBoundaries) {
+  const SubstringResults Expected = {{2, {0, 5}}, {2, {3, 8}}};
+  for (unsigned BoundaryStart : {-3u, 5u}) {
+    for (unsigned Boundary : {BoundaryStart, BoundaryStart + 1}) {
+      std::vector<unsigned> Data = {1, 2, BoundaryStart, 3, 4, 1, 2, Boundary,
+                                    3, 4, BoundaryStart};
+      for (bool LeafDescendants : {false, true}) {
+        SuffixTree ST(Data, LeafDescendants, BoundaryStart);
+        EXPECT_EQ(collectSubstrings(ST), Expected);
+      }
+    }
+  }
+}
+
 } // namespace
