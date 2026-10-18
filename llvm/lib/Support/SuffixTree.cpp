@@ -56,11 +56,15 @@ void SuffixTree::insertLeaf(SuffixTreeNode &Parent, unsigned StartIdx,
   // The suffix starts Parent.getConcatLen() elements before this edge.
   // A later split advances the child's StartIdx by the same length added
   // to its parent path, so the suffix start remains unchanged.
+  if (!isBoundary(Edge)) {
+    Parent.Children[Edge] = SuffixTreeIndex(StartIdx);
+    return;
+  }
 
   // Short boundary leaves cannot contribute to repeated substrings,
   // so prune them on paths shorter than MinLength.
-  if (!isBoundary(Edge) || Parent.getConcatLen() >= MinLength)
-    Parent.Children[Edge] = SuffixTreeIndex(StartIdx);
+  if (Parent.getConcatLen() >= MinLength)
+    Parent.BoundarySuffixes.push_back(StartIdx - Parent.getConcatLen());
 }
 
 SuffixTreeNode *SuffixTree::insertInternalNode(SuffixTreeNode *Parent,
@@ -103,7 +107,8 @@ void SuffixTree::setLeafNodes() {
 
     // Only children of the root can be childless after pruning. Neither they
     // nor the root are read as repeats, so they get no range.
-    if (!CurrNode->isRoot() && !CurrNode->Children.empty()) {
+    if (!CurrNode->isRoot() &&
+        (!CurrNode->Children.empty() || !CurrNode->BoundarySuffixes.empty())) {
       CurrNode->setLeftLeafIdx(LeafCounter);
       ToVisit.push_back({CurrNode, true});
     }
@@ -116,6 +121,8 @@ void SuffixTree::setLeafNodes() {
         ++LeafCounter;
       }
     }
+    llvm::append_range(LeafNodes, CurrNode->BoundarySuffixes);
+    LeafCounter += CurrNode->BoundarySuffixes.size();
   }
 }
 
@@ -295,6 +302,7 @@ void SuffixTree::RepeatedSubstringIterator::advance() {
       for (auto &ChildPair : Curr->Children)
         if (auto Leaf = dyn_cast<SuffixTreeIndex>(ChildPair.second))
           RepeatedSubstringStarts.push_back(Leaf - Length);
+      llvm::append_range(RepeatedSubstringStarts, Curr->BoundarySuffixes);
     }
 
     // Do we have any repeated substrings?
