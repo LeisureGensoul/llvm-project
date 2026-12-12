@@ -56,7 +56,11 @@ void SuffixTree::insertLeaf(SuffixTreeNode &Parent, unsigned StartIdx,
   // The suffix starts Parent.getConcatLen() elements before this edge.
   // A later split advances the child's StartIdx by the same length added
   // to its parent path, so the suffix start remains unchanged.
-  Parent.Children[Edge] = SuffixTreeIndex(StartIdx);
+
+  // Short boundary leaves cannot contribute to repeated substrings,
+  // so prune them on paths shorter than MinLength.
+  if (!isBoundary(Edge) || Parent.getConcatLen() >= MinLength)
+    Parent.Children[Edge] = SuffixTreeIndex(StartIdx);
 }
 
 SuffixTreeNode *SuffixTree::insertInternalNode(SuffixTreeNode *Parent,
@@ -138,10 +142,7 @@ unsigned SuffixTree::extend(unsigned EndIdx, unsigned SuffixesToAdd) {
                                         : Active.Node->Children.find(FirstChar);
         It == Active.Node->Children.end()) {
       // If not, then we can just insert a leaf and move to the next step.
-      // Short boundary leaves cannot contribute to repeated substrings,
-      // so prune them on paths shorter than MinLength.
-      if (!isBoundary(FirstChar) || Active.Node->getConcatLen() >= MinLength)
-        insertLeaf(*Active.Node, EndIdx, FirstChar);
+      insertLeaf(*Active.Node, EndIdx, FirstChar);
 
       // The active node is an internal node, and we visited it, so it must
       // need a link if it doesn't have one.
@@ -213,18 +214,16 @@ unsigned SuffixTree::extend(unsigned EndIdx, unsigned SuffixesToAdd) {
 
       // Insert the new node representing the new substring into the tree as
       // a child of the split node. This is the node l from the diagram.
-      if (!isBoundary(LastChar) || SplitNode->getConcatLen() >= MinLength)
-        insertLeaf(*SplitNode, EndIdx, LastChar);
+      insertLeaf(*SplitNode, EndIdx, LastChar);
 
       // Make the old node a child of the split node and update its start
       // index. This is the node n from the diagram.
       unsigned Edge = Str[NextStartIdx + Active.Len];
-      if (!isBoundary(Edge) || SplitNode->getConcatLen() >= MinLength) {
-        if (NextInternalNode)
-          NextInternalNode->incrementStartIdx(Active.Len);
-        else
-          NextNode = SuffixTreeIndex(NextStartIdx + Active.Len);
+      if (NextInternalNode) {
+        NextInternalNode->incrementStartIdx(Active.Len);
         SplitNode->Children[Edge] = NextNode;
+      } else {
+        insertLeaf(*SplitNode, NextStartIdx + Active.Len, Edge);
       }
 
       // SplitNode is an internal node, update the suffix link.
